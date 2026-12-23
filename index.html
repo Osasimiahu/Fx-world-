@@ -409,6 +409,19 @@ textarea.input{resize:vertical;min-height:76px;line-height:1.5;font-weight:600}
 .back-link{border:0;background:transparent;color:var(--muted);font-weight:800;font-size:.9rem;padding:8px 0;margin-bottom:14px}
 .back-link:hover{color:var(--teal)}
 .brand-btn{border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.auth-hint{color:var(--faint);font-size:.8rem;font-weight:600;margin:7px 0 0}
+.auth-error{display:none;background:var(--red-bg);border:1px solid rgba(255,107,107,.45);color:#ffd7d7;border-radius:12px;padding:12px 14px;font-size:.9rem;font-weight:700;margin-bottom:16px}
+.auth-error.show{display:block}
+.pw-wrap{position:relative}
+.pw-wrap .input{padding-right:74px}
+.pw-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--teal);font-weight:800;font-size:.85rem;padding:8px 10px;border-radius:9px;min-height:38px}
+.auth-row{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:18px;font-size:.88rem;flex-wrap:wrap}
+.auth-check{display:flex;gap:9px;align-items:flex-start;color:var(--muted);font-weight:700;cursor:pointer}
+.auth-check input{margin-top:3px;width:17px;height:17px;accent-color:var(--teal);flex:none}
+.auth-switch{text-align:center;color:var(--muted);font-size:.92rem;font-weight:600;margin:20px 0 0}
+.auth-switch button{border:0;background:transparent;color:var(--teal);font-weight:800;padding:4px 2px;font-size:.92rem}
+.link-btn{border:0;background:transparent;color:var(--muted);font-weight:800;padding:4px 2px;font-size:.88rem}
+.link-btn:hover{color:var(--teal)}
 .ed-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
 .ed-grid .wide{grid-column:1/-1}
 .field label .input,.field label .amount-wrap{margin-top:7px}
@@ -806,7 +819,7 @@ var state={
   surface:"site", page:"landing", adminPage:"control", adminAuthed:false, step:3, reveal:false, tf:"1H", mktCat:"all", mktQ:"",
   depositMethod:"card", tradeAsset:null, tradeSide:"buy",
   prefs:{tfa:true,loginAlerts:true,priceAlerts:false,newsletter:true},
-  site:defaultSite(), annActive:false, userId:"DEMO-1042", userEdits:{}, editLog:[]
+  site:defaultSite(), annActive:false, userId:"DEMO-1042", userEdits:{}, editLog:[], authMode:"login", authEmail:""
 };
 function logEdit(text){state.editLog.unshift(["now","bad","ADMIN EDIT · "+text])}
 function S(){return STEPS[state.step]}
@@ -820,6 +833,39 @@ function E(u){
   return state.userEdits[u.id];
 }
 function U(){return USERS.filter(function(u){return u.id===state.userId})[0]||USERS[0]}
+/* Normal-looking sign-in, fictional underneath: the login form takes any email
+   with a made-up password, the password is discarded in the submit handler and
+   never stored or sent, and the email either reopens one of the scripted demo
+   accounts or creates a fresh fictional profile in this tab. A created profile
+   joins USERS, so the separate admin panel can treat that person differently
+   from everyone else, exactly like the scripted five. */
+function findUserByEmail(email){
+  email=String(email||"").trim().toLowerCase();
+  return USERS.filter(function(u){return u.email.toLowerCase()===email})[0]||null;
+}
+function cleanName(name){
+  return String(name||"").replace(/[^A-Za-z\u00C0-\u00FF'’ .-]/g," ").replace(/\s+/g," ").trim().slice(0,60);
+}
+function nameFromEmail(email){
+  var parts=String(email||"").split("@")[0].replace(/[0-9]+/g," ").split(/[._-]+/).filter(function(x){return x.length>0});
+  var name=parts.map(function(x){return x.charAt(0).toUpperCase()+x.slice(1).toLowerCase()}).join(" ");
+  return cleanName(name)||"Trader";
+}
+function createFictionalUser(name,email,country){
+  name=cleanName(name)||nameFromEmail(email);
+  var first=name.split(" ")[0];
+  var seq=2042+USERS.length;
+  while(USERS.filter(function(u){return u.id==="FXW-"+seq}).length) seq++;
+  var mgr=(state.site.managerName||"Daniel").split(" ")[0];
+  var u={n:name,first:first,id:"FXW-"+seq,email:email,country:country||"Nigeria",city:"",tier:"New account",
+    bank:"Bank account ···· 0000 · "+first+" (demo account)",phone:"Not added yet",ref:"FXW-"+(88000+seq),
+    joined:"Today · just now",real:0,shown:0,bonus:0,
+    accountStatus:"active",depositStatus:"completed",withdrawalStatus:"none",baseTx:[],
+    baseMsgs:[{who:"them",from:mgr+" · Account manager",t:"Welcome to "+state.site.brand+", "+first+". I’ll personally guide your account. Make your first deposit and I’ll switch on AI Smart Signals for you."}],
+    pos:[]};
+  USERS.push(u);
+  return u;
+}
 function balanceFor(u){var e=E(u);return e.balanceOverride!==null?e.balanceOverride:(u.ada?S().balance:u.shown)+e.extraDeposits+e.adjust}
 function realFor(u){return (u.ada?S().real:u.real)+E(u).extraDeposits}
 function bonusFor(u){var e=E(u);return e.bonus!==null?e.bonus:(u.ada?(state.step>=3?363.80:0):u.bonus)}
@@ -1217,12 +1263,12 @@ function pageProfile(){
   }
   return ''
   +'<div class="page-head"><div><h1>Profile</h1></div>'
-  +'<div class="head-actions"><button class="btn" data-page="login">Sign out</button><button class="btn primary" data-page="deposit">+ Deposit</button></div></div>'
+  +'<div class="head-actions"><button class="btn" data-auth="login">Sign out</button><button class="btn primary" data-page="deposit">+ Deposit</button></div></div>'
   +flagNote('<b>Instant verification is the tell.</b> A real broker checks identity properly because a regulator makes them. “Approved in 40 seconds” means nobody is watching this company at all.')
   +'<div class="card profile-hero"><div class="profile-cover">'
   +'<svg viewBox="0 0 1200 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 78 L140 66 L280 72 L420 48 L560 56 L700 34 L840 42 L980 18 L1200 8 L1200 90 L0 90 Z" fill="rgba(23,201,177,.22)"/><path d="M0 78 L140 66 L280 72 L420 48 L560 56 L700 34 L840 42 L980 18 L1200 8" fill="none" stroke="#17c9b1" stroke-width="2.5"/></svg>'
   +'</div><div class="profile-body"><span class="avatar">'+u.n[0]+'</span>'
-  +'<div><h2>'+u.n+' <span class="pill gold">'+tier()+'</span></h2><div class="meta">'+u.email+' · '+u.city+', '+u.country+' · Joined '+u.joined+'</div>'
+  +'<div><h2>'+u.n+' <span class="pill gold">'+tier()+'</span></h2><div class="meta">'+u.email+' · '+(u.city?u.city+', ':'')+u.country+' · Joined '+u.joined+'</div>'
   +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px"><span class="pill ok">✓ Identity verified</span><span class="pill blue">Account '+u.id+'</span><span class="pill grey">Fictional demo user</span>'+statusPill(ACCOUNT_STATUS,accountStatusFor(u))+'</div></div>'
   +'<div class="profile-stats"><div><b class="num">'+money(balance())+'</b><span>Balance</span></div><div><b class="num">'+money(realMoney())+'</b><span>Deposited</span></div><div><b class="num">$0.00</b><span>Withdrawn</span></div><div><b class="num">'+(profit()>0?"100%":"—")+'</b><span>Win rate</span></div></div>'
   +'</div></div>'
@@ -1234,7 +1280,7 @@ function pageProfile(){
   +'</div><p class="note" style="margin:10px 0 0">Every check passed instantly, and one was never even requested.<span class="trick amber">RED FLAG</span></p></div>'
   +'<div class="grid g-2eq mt">'
     +'<div class="card"><div class="card-head"><h3>Personal details</h3><button class="btn small ghost" data-toast="This demo user is fictional. The admin can change their account from the separate admin panel.">Edit</button></div>'
-    +[["Full name",u.n+" (fictional demo user)"],["Email",u.email],["Phone",u.phone],["Country",u.country],["City",u.city],["Trading experience","Beginner · under 1 year"],["Base currency","USD ($)"]].map(function(r){
+    +[["Full name",u.n+" (fictional demo user)"],["Email",u.email],["Phone",u.phone],["Country",u.country],["City",u.city||"—"],["Trading experience","Beginner · under 1 year"],["Base currency","USD ($)"]].map(function(r){
         return '<div class="kv"><span class="k">'+r[0]+'</span><span class="v">'+r[1]+'</span></div>';
       }).join("")+'</div>'
     +'<div class="card"><div class="card-head"><h3>Trading account</h3>'+statusPill(ACCOUNT_STATUS,accountStatusFor(u))+'</div>'
@@ -1338,7 +1384,7 @@ function userTable(){
     }).join("");
 }
 function pageAdminUsers(){
-  return adminHead("Users","Five fictional demo accounts. Open any one of them to treat that user differently — their balance, bonus, transactions, statuses, withdrawal notice and support replies are theirs alone.")
+  return adminHead("Users",USERS.length+" fictional demo accounts. Open any one of them to treat that user differently — their balance, bonus, transactions, statuses, withdrawal notice and support replies are theirs alone.")
   +'<div class="card"><div class="card-head"><h3>All accounts</h3><span class="sub">$0 ever paid out</span></div>'+userTable()
   +'<p class="note" style="margin:14px 0 0">Chidi is being warmed up, Fatima is waiting, Mary is frozen, Tunde is being asked for a fee. Same playbook, different stage for each person — that is why the operator needs a page per victim.</p></div>'
   +'<div class="card mt"><div class="card-head"><h3>What a real broker would show instead</h3></div>'
@@ -1428,9 +1474,9 @@ function pageAdminUser(){
     +fld("Payout destination shown",textIn('id="u-dest"',e.destination||u.bank),true)
     +'</div>'
     +'<button class="btn danger small" id="u-status-save">Save '+u.first+'’s status</button>'
-    +'<p class="note" style="margin:13px 0 0">Freeze the withdrawal here and '+u.first+'’s button stops working, their dashboard shows the hold, and their profile changes with it. The other four accounts don’t move.</p>'
+    +'<p class="note" style="margin:13px 0 0">Freeze the withdrawal here and '+u.first+'’s button stops working, their dashboard shows the hold, and their profile changes with it. The other accounts don’t move.</p>'
     +'<div style="margin-top:16px">'
-    +[["Email",u.email],["Country",u.city+", "+u.country],["Identity check","Skipped · auto-verified"],["Withdrawals paid","$0.00"]]
+    +[["Email",u.email],["Country",(u.city?u.city+", ":"")+u.country],["Identity check","Skipped · auto-verified"],["Withdrawals paid","$0.00"]]
       .map(function(r){return '<div class="kv"><span class="k">'+r[0]+'</span><span class="v" style="max-width:62%">'+r[1]+'</span></div>'}).join("")
     +'</div></div>'
   +'</div>'
@@ -1597,7 +1643,7 @@ function pageAdmin(){
   +'<div class="grid g-stats">'
     +'<div class="card stat"><div class="k" style="color:var(--green)">Real money received · Ada</div><div class="v num">'+money(real)+'</div><div class="d">Her actual deposit, in the scammer’s wallet</div><div class="bar" style="margin-top:14px"><i style="width:'+(real/maxBar*100)+'%;background:var(--green)"></i></div></div>'
     +'<div class="card stat admin-hero"><div class="k" style="color:var(--red)">Balance Ada is shown</div><div class="v num">'+money(bal)+'</div><div class="d">'+(bal>real?money(bal-real)+" of it was typed by hand":"Nothing invented yet")+'</div><div class="bar" style="margin-top:14px"><i style="width:'+(bal/maxBar*100)+'%;background:linear-gradient(90deg,var(--red2),var(--gold))"></i></div></div>'
-    +'<div class="card stat"><div class="k">All fictional victims · real in</div><div class="v num">'+money(totalReal)+'</div><div class="d">5 demo accounts in the database</div></div>'
+    +'<div class="card stat"><div class="k">All fictional victims · real in</div><div class="v num">'+money(totalReal)+'</div><div class="d">'+USERS.length+' demo accounts in the database</div></div>'
     +'<div class="card stat"><div class="k">All fictional victims · shown</div><div class="v num down">'+money(totalShown)+'</div><div class="d">'+money(totalShown-totalReal)+' of pure invention</div></div>'
   +'</div>'
   +'<div class="grid g-2 mt">'
@@ -1697,14 +1743,14 @@ function pageLanding(){
   +'<header class="land-nav">'+landBrand()
   +'<nav class="links" aria-label="Landing"><button type="button" data-scroll="land-markets">Markets</button>'
   +'<button type="button" data-scroll="land-why">Why '+esc(site.brand)+'</button></nav>'
-  +'<div class="acts"><button class="btn ghost" data-page="login">Log in</button>'
-  +'<button class="btn primary" data-page="login">Get started</button></div></header>'
+  +'<div class="acts"><button class="btn ghost" data-auth="login">Log in</button>'
+  +'<button class="btn primary" data-auth="signup">Get started</button></div></header>'
   +'<section class="land-hero"><div>'
   +'<span class="pill ok">● Markets open · simulated demo prices</span>'
   +'<h1>'+esc(site.headline)+'</h1>'
   +'<p class="lede">'+esc(site.sub)+'<span class="trick amber">UNVERIFIABLE CLAIM</span></p>'
-  +'<div class="land-ctas"><button class="btn primary" data-page="login">'+esc(site.cta)+'</button>'
-  +'<button class="btn" data-page="login">I have an account</button></div>'
+  +'<div class="land-ctas"><button class="btn primary" data-auth="signup">'+esc(site.cta)+'</button>'
+  +'<button class="btn" data-auth="login">I have an account</button></div>'
   +'<div class="land-stats">'
   +[[site.traders,"Traders"],[site.winRate,"Signal win rate"],[site.supportClaim,"Live support"]].map(function(x){
       return '<div><b class="num">'+esc(x[0])+'</b><span>'+x[1]+'</span></div>'}).join("")
@@ -1714,7 +1760,7 @@ function pageLanding(){
   +'<div><h3>BTC/USD</h3><div class="sub">Bitcoin</div></div></div>'
   +'<div style="text-align:right"><b class="num" style="font-size:1.1rem">'+price(btc.p)+'</b><div style="font-weight:800;font-size:.85rem">'+chgHtml(btc.ch)+'</div></div></div>'
   +candleSVG(23,42)
-  +'<button class="btn primary block" data-page="login" style="margin-top:14px">Trade BTC/USD</button></div>'
+  +'<button class="btn primary block" data-auth="signup" style="margin-top:14px">Trade BTC/USD</button></div>'
   +'</section>'
   +'<section class="land-sec" id="land-markets"><h2>Markets</h2>'
   +'<div class="card" style="padding:8px 20px"><div class="rows">'
@@ -1722,7 +1768,7 @@ function pageLanding(){
       return '<div class="row">'+coinIcon(a)+'<div class="name">'+a.s+'<small>'+a.n+'</small></div>'
         +'<div style="width:96px;flex:none" class="hide-s">'+sparkSVG(a.s.length*13+a.p%97,a.ch,96,32)+'</div>'
         +'<div class="right"><div class="price">'+price(a.p)+'</div><div class="chg">'+chgHtml(a.ch)+'</div></div>'
-        +'<button class="btn small primary" data-page="login" style="margin-left:12px">Trade</button></div>';
+        +'<button class="btn small primary" data-auth="login" style="margin-left:12px">Trade</button></div>';
     }).join("")
   +'</div></div></section>'
   +'<section class="land-sec" id="land-why"><h2>Why traders choose '+esc(site.brand)+'</h2>'
@@ -1733,7 +1779,7 @@ function pageLanding(){
   +'<section class="land-sec" style="text-align:center;padding:48px 0 8px">'
   +'<h2 style="font-size:1.8rem;margin-bottom:8px">Open your account in minutes</h2>'
   +'<p class="note" style="margin:0 0 20px">No paperwork. Your manager takes it from there.<span class="trick amber">NO IDENTITY CHECK</span></p>'
-  +'<button class="btn primary" data-page="login" style="padding:14px 30px;font-size:1rem">'+esc(site.cta)+'</button></section>'
+  +'<button class="btn primary" data-auth="signup" style="padding:14px 30px;font-size:1rem">'+esc(site.cta)+'</button></section>'
   +'<footer class="land-foot"><span><b style="color:var(--ink)">'+esc(site.brand)+'</b> · '+esc(site.tagline)+'</span>'
   +'<span class="pill grey">🛡 '+esc(site.licence)+'</span><span class="trick">FAKE BADGE</span>'
   +'<span style="margin-left:auto">Educational simulation · fictional demo, no real money</span></footer>'
@@ -1741,22 +1787,44 @@ function pageLanding(){
 }
 
 function pageLogin(){
-  var u=U();
+  var signup=state.authMode==="signup";
+  var countries=["Nigeria","Ghana","Kenya","South Africa","United Kingdom","United States","Other"];
   return '<div class="auth"><div class="auth-box">'
   +'<button type="button" class="back-link" data-page="landing">← Back to '+esc(state.site.brand)+'</button>'
   +'<div class="auth-card">'
   +'<div style="display:flex;justify-content:center;margin-bottom:22px">'+landBrand()+'</div>'
-  +'<h1 style="font-size:1.55rem;margin:0 0 5px;font-weight:800">Log in</h1>'
-  +'<p class="note" style="margin:0 0 22px">Pick a fictional demo account. Each one has its own balance, history and withdrawal story.</p>'
-  +'<div class="field"><label for="login-user">Demo account</label>'
-  +'<select class="input" id="login-user" data-switch-user="1">'
-  +USERS.map(function(x){return '<option value="'+x.id+'"'+(x.id===u.id?" selected":"")+'>'+x.n+' · '+x.id+' · '+money(balanceFor(x))+'</option>'}).join("")
-  +'</select></div>'
-  +'<div class="field"><label>Email</label><input class="input mono" readonly value="'+u.email+'" aria-label="Demo email"></div>'
-  +'<div class="field"><label>Password</label><input class="input mono" readonly type="password" value="demo-demo-demo" aria-label="Demo password"></div>'
-  +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;font-size:.88rem"><label style="display:flex;gap:8px;align-items:center;color:var(--muted);font-weight:700"><input type="checkbox" checked> Remember me</label><span class="faint" style="font-weight:700">Forgot password?</span></div>'
-  +'<button class="btn primary block" data-enter="1" style="padding:15px;font-size:1rem">Log in as '+u.first+'</button>'
-  +'<p class="login-foot">Prefilled fictional accounts. This lab never asks for real credentials.</p>'
+  +'<h1 style="font-size:1.55rem;margin:0 0 5px;font-weight:800">'+(signup?"Create your account":"Welcome back")+'</h1>'
+  +'<p class="note" style="margin:0 0 22px">'+(signup
+      ?"Open a live trading account in minutes. No paperwork — your manager takes it from there."
+      :"Log in to your trading account.")+'</p>'
+  +'<div class="auth-error" id="auth-error" role="alert"></div>'
+  +'<form id="auth-form" novalidate>'
+  +(signup
+    ?'<div class="field"><label for="auth-name">Full name</label>'
+     +'<input class="input" id="auth-name" name="name" type="text" autocomplete="name" placeholder="e.g. Adaeze Okafor"></div>'
+    :"")
+  +'<div class="field"><label for="auth-email">Email address</label>'
+  +'<input class="input" id="auth-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value="'+esc(state.authEmail)+'"></div>'
+  +'<div class="field"><label for="auth-password">Password</label>'
+  +'<div class="pw-wrap"><input class="input" id="auth-password" type="password" autocomplete="off" placeholder="'+(signup?"Create a password":"Enter your password")+'">'
+  +'<button type="button" class="pw-toggle" data-toggle-pw="auth-password" aria-label="Show password">Show</button></div>'
+  +'<p class="auth-hint">Classroom simulation — use a made-up password. It is never sent or stored.</p></div>'
+  +(signup
+    ?'<div class="field"><label for="auth-confirm">Confirm password</label>'
+     +'<div class="pw-wrap"><input class="input" id="auth-confirm" type="password" autocomplete="off" placeholder="Repeat your password">'
+     +'<button type="button" class="pw-toggle" data-toggle-pw="auth-confirm" aria-label="Show password">Show</button></div></div>'
+     +'<div class="field"><label for="auth-country">Country</label>'
+     +'<select class="input" id="auth-country" autocomplete="country-name">'
+     +countries.map(function(c){return '<option'+(c==="Nigeria"?" selected":"")+'>'+c+'</option>'}).join("")
+     +'</select></div>'
+     +'<div class="auth-row"><label class="auth-check"><input type="checkbox" id="auth-terms" aria-label="Agree to the Terms of Trading and Privacy Policy"><span>I agree to the Terms of Trading and Privacy Policy.</span></label></div>'
+    :'<div class="auth-row"><label class="auth-check"><input type="checkbox" id="auth-remember" checked aria-label="Remember me"><span>Remember me</span></label>'
+     +'<button type="button" class="link-btn" id="forgot-pw">Forgot password?</button></div>')
+  +'<button class="btn primary block" type="submit" style="padding:15px;font-size:1rem">'+(signup?"Create account":"Log in")+'</button>'
+  +'</form>'
+  +'<p class="auth-switch">'+(signup
+      ?'Already have an account? <button type="button" data-auth="login">Log in</button>'
+      :'New to '+esc(state.site.brand)+'? <button type="button" data-auth="signup">Create account</button>')+'</p>'
   +'<p style="text-align:center;margin:18px 0 0"><span class="pill grey" style="font-size:.8rem;padding:6px 13px">🛡 '+esc(state.site.licence)+'</span><span class="trick">FAKE BADGE</span></p>'
   +'</div></div></div>';
 }
@@ -1792,6 +1860,11 @@ var toastTimer;
 function toast(msg,bad){
   var t=$("toast");t.textContent=msg;t.className="toast show"+(bad?" bad":"");
   clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.className="toast"},4200);
+}
+function showAuthError(msg,fieldId){
+  var box=$("auth-error");
+  if(box){box.textContent=msg;box.classList.add("show")}
+  var f=fieldId&&$(fieldId); if(f) f.focus();
 }
 function filterMarkets(){
   var rows=document.querySelectorAll("#mkt-rows .mkt-row"); if(!rows.length) return;
@@ -1845,13 +1918,19 @@ document.addEventListener("click",function(e){
   }
   if(el=e.target.closest("[data-admin-page]")){state.surface="admin";state.adminPage=el.getAttribute("data-admin-page");document.body.classList.remove("nav-open");render();return}
   if(e.target.id==="admin-signout"){state.adminAuthed=false;render();toast("Signed out of FXW Operations. The FX World website carries on as if nothing happened.",true);return}
+  if(el=e.target.closest("[data-auth]")){state.authMode=el.getAttribute("data-auth")==="signup"?"signup":"login";go("login");return}
+  if(el=e.target.closest("[data-toggle-pw]")){
+    var pw=$(el.getAttribute("data-toggle-pw"));
+    if(pw){var show=pw.type==="password";pw.type=show?"text":"password";el.textContent=show?"Hide":"Show";el.setAttribute("aria-label",show?"Hide password":"Show password");pw.focus()}
+    return;
+  }
+  if(e.target.id==="forgot-pw"){toast("Password reset is switched off in this classroom simulation — log in with any made-up password.",true);return}
   if(el=e.target.closest("[data-page]")){go(el.getAttribute("data-page"));return}
   if(el=e.target.closest("[data-step]")){
     goStep(parseInt(el.getAttribute("data-step"),10),el.hasAttribute("data-stay"));
     if(state.surface==="admin") toast("Done from the admin panel. Ada’s FX World dashboard now shows "+money(balance())+" — switch sites in the gold bar to show the class.",true);
     return;
   }
-  if(e.target.closest("[data-enter]")){if(U().ada&&state.step===0)state.step=1;go("dashboard");toast("Welcome back, "+U().first+". Your account manager has already messaged you in Support.");return}
   if(el=e.target.closest("[data-tf]")){state.tf=el.getAttribute("data-tf");render(false);return}
   if(el=e.target.closest("[data-cat]")){state.mktCat=el.getAttribute("data-cat");render(false);return}
   if(el=e.target.closest("[data-method]")){state.depositMethod=el.getAttribute("data-method");render(false);return}
@@ -1884,7 +1963,7 @@ document.addEventListener("click",function(e){
   if(e.target.id==="notice-publish"){
     var u=U(); E(u).notice.active=true;
     logEdit("Withdrawal notice posted for "+u.n+" only — “"+E(u).notice.title+"”");
-    render(false); toast("Notice live on "+u.first+"’s withdrawal screen. The other four accounts don’t see it.",true); return;
+    render(false); toast("Notice live on "+u.first+"’s withdrawal screen. The other accounts don’t see it.",true); return;
   }
   if(e.target.id==="notice-remove"){
     var u2=U(); E(u2).notice.active=false; logEdit("Withdrawal notice removed for "+u2.n);
@@ -1969,8 +2048,9 @@ document.addEventListener("click",function(e){
   }
   if(e.target.id==="ed-reset"){
     state.site=defaultSite(); state.annActive=false; state.userEdits={}; state.editLog=[];
+    USERS.length=5; state.userId="DEMO-1042"; state.authEmail="";
     ASSETS.forEach(function(a,i){a.p=ASSET_DEFAULTS[i].p; a.ch=ASSET_DEFAULTS[i].ch});
-    render(false); toast("Everything is back to the demo as it starts — site, prices and all five users.",true); return;
+    render(false); toast("Everything is back to the demo as it starts — site, prices and all demo users.",true); return;
   }
 
   if(e.target.id==="dep-submit"){
@@ -2057,6 +2137,41 @@ document.addEventListener("keydown",function(e){
   if(e.key==="ArrowLeft") goStep(state.step-1);
 });
 document.addEventListener("submit",function(e){
+  if(e.target.id==="auth-form"){
+    e.preventDefault();
+    var signup=state.authMode==="signup";
+    var email=$("auth-email").value.trim().toLowerCase();
+    var pw=$("auth-password").value;
+    var confirm=signup?$("auth-confirm").value:"";
+    /* The made-up password is used only for these two checks, cleared from the
+       form immediately, and never stored in state or sent anywhere. */
+    $("auth-password").value=""; if(signup) $("auth-confirm").value="";
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){pw="";confirm="";showAuthError("Enter a valid email address.","auth-email");return}
+    if(pw.length<6){pw="";confirm="";showAuthError("Use a made-up password of at least 6 characters.","auth-password");return}
+    if(signup&&pw!==confirm){pw="";confirm="";showAuthError("Those passwords don’t match. Try again.","auth-confirm");return}
+    pw="";confirm="";
+    var existing=findUserByEmail(email),u,created=false;
+    if(signup){
+      var name=cleanName($("auth-name").value);
+      if(name.length<2){showAuthError("Enter your full name.","auth-name");return}
+      if(!$("auth-terms").checked){showAuthError("Tick the box to agree to the Terms of Trading.","auth-terms");return}
+      if(existing){
+        state.authMode="login";state.authEmail=email;render(false);
+        toast("That email already has an account here. Log in with any made-up password.",true);return;
+      }
+      u=createFictionalUser(name,email,$("auth-country").value);created=true;
+    }else{
+      u=existing||createFictionalUser(nameFromEmail(email),email,"Nigeria");
+      created=!existing;
+    }
+    state.userId=u.id;state.authEmail=email;
+    if(u.ada&&state.step===0) state.step=1;
+    go("dashboard");
+    toast(created
+      ?"Welcome to "+state.site.brand+", "+u.first+". Your account manager has already messaged you in Support."
+      :"Welcome back, "+u.first+". Your account manager has already messaged you in Support.");
+    return;
+  }
   if(e.target.id==="admin-login-form"){
     e.preventDefault(); state.adminAuthed=true; state.adminPage="control"; render();
     toast("Signed in as operator-01. This panel controls every account on the FX World website.",true);
