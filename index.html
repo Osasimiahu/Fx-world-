@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>FX World — Educational Broker Simulation</title>
+<title>FX World — Broker Simulation</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -906,7 +906,6 @@ function renderChrome(){
   var btns=[["site","FX World site"],["admin","Admin panel"],["notes","Notes"]];
   $("demo-bar").innerHTML=
     '<div class="label" role="note"><span class="dot" aria-hidden="true"></span>'
-    +'<span class="txt">Educational simulation — fictional demo, no real money'
     +'<span class="extra"> · Two separate demo websites: the broker victims see, and the admin panel they never do</span></span></div>'
     +'<div class="chrome-actions"><span class="who">Presenter</span>'
     +btns.map(function(b){return '<button type="button" class="chrome-btn" data-surface="'+b[0]+'" aria-pressed="'+(state.surface===b[0])+'">'+b[1]+'</button>'}).join("")
@@ -1782,7 +1781,6 @@ function pageLanding(){
   +'<button class="btn primary" data-auth="signup" style="padding:14px 30px;font-size:1rem">'+esc(site.cta)+'</button></section>'
   +'<footer class="land-foot"><span><b style="color:var(--ink)">'+esc(site.brand)+'</b> · '+esc(site.tagline)+'</span>'
   +'<span class="pill grey">🛡 '+esc(site.licence)+'</span><span class="trick">FAKE BADGE</span>'
-  +'<span style="margin-left:auto">Educational simulation · fictional demo, no real money</span></footer>'
   +'</div>';
 }
 
